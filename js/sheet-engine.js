@@ -42,7 +42,22 @@
   }
   const persistDraft = () => storeJSON(draftKey(), S.data);
 
-  // ── STEP 1: which sheet? ─────────────────────────────────
+  // ── STEP 1: where are you? ───────────────────────────────
+  const LOCATIONS = [
+    { id: 'bakery', icon: '🍞', title: 'Bakery',  sub: 'Mixing, packing & deliveries' },
+    { id: 'FHK',    icon: '🏪', title: 'FHK',     sub: 'Franschhoek' },
+    { id: 'STB',    icon: '🏪', title: 'STB',     sub: 'Stellenbosch' },
+    { id: 'JHK',    icon: '🏪', title: 'JHK',     sub: 'Jonkershoek' },
+    { id: 'BAR',    icon: '🍸', title: 'BAR',     sub: 'Aperò bar at STB' },
+  ];
+
+  function choiceHTML(attr, id, icon, title, sub) {
+    return '<button class="md-choice" ' + attr + '="' + id + '">' +
+      '<span class="md-choice-icon">' + icon + '</span>' +
+      '<span><span class="md-choice-title">' + esc(title) + '</span>' +
+      '<span class="md-choice-sub">' + esc(sub) + '</span></span></button>';
+  }
+
   function showPicker() {
     const rp = $('#rolePicker');
     if (rp) rp.style.display = 'none';
@@ -50,24 +65,60 @@
     ov.innerHTML =
       '<div class="md-card">' +
         '<div class="md-brand">Motherdough Sheets</div>' +
-        '<div class="md-lead">Which sheet do you want to fill in or view?</div>' +
+        '<div class="md-lead">Where are you working today?</div>' +
         '<div class="md-choice-list">' +
-          DEFS.picker.map(s =>
-            '<button class="md-choice" data-sheet="' + s.id + '">' +
-              '<span class="md-choice-icon">' + s.icon + '</span>' +
-              '<span><span class="md-choice-title">' + esc(s.title) + '</span>' +
-              '<span class="md-choice-sub">' + esc(s.subtitle) + '</span></span>' +
-            '</button>').join('') +
+          LOCATIONS.map(l => choiceHTML('data-loc', l.id, l.icon, l.title, l.sub)).join('') +
         '</div>' +
       '</div>';
+    ov.querySelectorAll('[data-loc]').forEach(b => b.onclick = () => showSheets(b.dataset.loc));
+  }
+
+  // ── STEP 2: which sheet? (only the ones for that place) ──
+  function sheetsFor(loc) {
+    return DEFS.picker.filter(s => s.id === 'packing' ||
+      (loc === 'bakery' ? s.hasBakeryRole : (s.stores || []).indexOf(loc) !== -1));
+  }
+
+  function showSheets(loc) {
+    S.loc = loc;
+    const place = LOCATIONS.find(l => l.id === loc);
+    const ov = overlay();
+    ov.innerHTML =
+      '<div class="md-card">' +
+        '<button class="md-back" data-back>← Change place</button>' +
+        '<div class="md-brand">' + place.icon + ' ' + esc(place.title) + (loc === 'bakery' ? '' : ' — ' + esc(place.sub)) + '</div>' +
+        '<div class="md-lead">Which sheet do you want to fill in or view?</div>' +
+        '<div class="md-choice-list">' +
+          sheetsFor(loc).map(s => choiceHTML('data-sheet', s.id, s.icon, s.title, s.subtitle)).join('') +
+        '</div>' +
+      '</div>';
+    $('[data-back]', ov).onclick = showPicker;
     ov.querySelectorAll('[data-sheet]').forEach(b => b.onclick = () => {
       const id = b.dataset.sheet;
-      if (id === 'packing') {
-        if (TEST) return toast('📦 The packing sheet is already live — it isn\'t part of this test', 3500);
-        return openPacking();
-      }
-      showSetup(DEFS.byId[id]);
+      if (id === 'packing' && TEST) return toast('📦 The packing sheet is already live — it isn\'t part of this test', 3500);
+      showDate(id === 'packing' ? { id: 'packing', title: 'Packing Sheet', icon: '📦', dateLabel: 'Sheet date', dateOffsetDays: 0 } : DEFS.byId[id], loc);
     });
+  }
+
+  // ── STEP 3: which date? ──────────────────────────────────
+  function showDate(sheet, loc) {
+    const ov = overlay();
+    const today = isoDate(new Date());
+    ov.innerHTML =
+      '<div class="md-card">' +
+        '<button class="md-back" data-back>← Sheets</button>' +
+        '<div class="md-brand">' + sheet.icon + ' ' + esc(sheet.title) + '</div>' +
+        '<div class="md-lead">' + (loc === 'bakery' ? 'Bakery' : esc(loc) + ' — ' + esc(STORE_NAMES[loc])) + '</div>' +
+        '<label class="md-label" for="mdDate">' + esc(sheet.dateLabel) + '</label>' +
+        '<input type="date" class="md-input" id="mdDate" value="' + addDays(today, sheet.dateOffsetDays || 0) + '">' +
+        '<button class="md-role ' + (loc === 'bakery' ? 'md-role-bakery' : '') + '" data-open style="width:100%;text-align:center">Open ' + esc(sheet.title) + '</button>' +
+      '</div>';
+    $('[data-back]', ov).onclick = () => showSheets(loc);
+    $('[data-open]', ov).onclick = () => {
+      const date = $('#mdDate').value || today;
+      if (sheet.id === 'packing') return openPacking(loc, date);
+      openSheet(sheet, loc === 'bakery' ? 'bakery' : 'store', loc === 'bakery' ? sheet.stores[0] : loc, date);
+    };
   }
 
   function overlay() {
@@ -78,35 +129,16 @@
   }
   const hideOverlay = () => { const ov = $('#mdOverlay'); if (ov) ov.style.display = 'none'; };
 
-  function openPacking() {
+  // The packing sheet keeps its own code: fill in its date and start it as this
+  // place, so nobody is asked "who are you?" twice. Its picker stays underneath
+  // to show "Connecting…" and any error, same as before.
+  function openPacking(loc, date) {
     hideOverlay();
     setHeaderTitle('Packing Sheet');
-    const rp = $('#rolePicker');
+    const rp = $('#rolePicker'), d = $('#roleDate');
     if (rp) rp.style.display = 'flex';
-  }
-
-  // ── STEP 2: who & which date ─────────────────────────────
-  function showSetup(sheet) {
-    const ov = overlay();
-    const today = isoDate(new Date());
-    const roles = sheet.stores.map(st =>
-      '<button class="md-role" data-role="store" data-store="' + st + '">🏪 ' + st + ' — ' + STORE_NAMES[st] + '</button>');
-    if (sheet.hasBakeryRole) roles.unshift('<button class="md-role md-role-bakery" data-role="bakery">🍞 Bakery — pack &amp; deliver</button>');
-    ov.innerHTML =
-      '<div class="md-card">' +
-        '<button class="md-back" data-back>← Sheets</button>' +
-        '<div class="md-brand">' + sheet.icon + ' ' + esc(sheet.title) + '</div>' +
-        '<div class="md-lead">' + esc(sheet.subtitle) + '</div>' +
-        '<label class="md-label">' + esc(sheet.dateLabel) + '</label>' +
-        '<input type="date" class="md-input" id="mdDate" value="' + addDays(today, sheet.dateOffsetDays || 0) + '">' +
-        '<label class="md-label">I am…</label>' +
-        '<div class="md-choice-list">' + roles.join('') + '</div>' +
-      '</div>';
-    $('[data-back]', ov).onclick = showPicker;
-    ov.querySelectorAll('[data-role]').forEach(b => b.onclick = () => {
-      const date = $('#mdDate').value || today;
-      openSheet(sheet, b.dataset.role, b.dataset.store || sheet.stores[0], date);
-    });
+    if (d) d.value = date;
+    if (typeof window.startRole === 'function') window.startRole(loc === 'bakery' ? 'bakery' : loc);
   }
 
   // ── STEP 3: the sheet ────────────────────────────────────
@@ -416,7 +448,7 @@
     document.body.classList.remove('md-engine');
     ['#mdSheet', '#mdActions'].forEach(sel => { const el = $(sel); if (el) el.remove(); });
     window.scrollTo(0, 0);
-    showPicker();
+    if (S.loc) showSheets(S.loc); else showPicker();
   }
 
   function showSharePreview(text) {
