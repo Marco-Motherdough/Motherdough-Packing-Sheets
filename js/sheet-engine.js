@@ -96,8 +96,12 @@
         '<div class="md-choice-list">' +
           sheetsFor(loc).map(s => choiceHTML('data-sheet', s.id, s.icon, s.title, s.subtitle)).join('') +
         '</div>' +
+        '<div class="md-choice-list md-view-entry">' +
+          choiceHTML('data-view', '1', '👁', 'View sheets', 'See any store\'s sheet for a date') +
+        '</div>' +
       '</div>';
     $('[data-back]', ov).onclick = showPicker;
+    $('[data-view]', ov).onclick = () => showView(loc, isoDate(new Date()));
     ov.querySelectorAll('[data-sheet]').forEach(b => b.onclick = () => {
       const id = b.dataset.sheet;
       if (id === 'packing' && TEST) return toast('📦 The packing sheet is already live — it isn\'t part of this test', 3500);
@@ -126,6 +130,47 @@
     };
   }
 
+  // ── VIEW: pick a date, then any store's sheet (read only) ──
+  const VIEW_STORES = ['FHK', 'STB', 'JHK', 'BAR'];
+  const savedFor = (id, date) => loadJSON('md_sheet_saved_' + id + '_' + date) || {};
+
+  function sheetStatus(sheet, store, date) {
+    const saved = savedFor(sheet.id, date);
+    const snap = JSON.parse(snapshot({ [store]: saved[store] }));
+    if (!snap[store]) return 'Not filled in yet';
+    const n = saved[store].names || {};
+    const who = n.orderedBy || n.teamMember;
+    return '✅ Filled in' + (who ? ' · ' + who : '');
+  }
+
+  function showView(loc, date) {
+    S.loc = loc;
+    const ov = overlay();
+    const groups = VIEW_STORES.map(st => {
+      const list = DEFS.picker.filter(sh => sh.id !== 'packing' && (sh.stores || []).indexOf(st) !== -1);
+      if (!list.length) return '';
+      return '<div class="md-view-store">' + (st === 'BAR' ? '🍸' : '🏪') + ' ' + st + ' — ' + esc(STORE_NAMES[st]) + '</div>' +
+        '<div class="md-choice-list">' +
+        list.map(sh => choiceHTML('data-vsheet', sh.id + '|' + st, sh.icon, sh.title, sheetStatus(sh, st, date))).join('') +
+        '</div>';
+    }).join('');
+    ov.innerHTML =
+      '<div class="md-card">' +
+        '<button class="md-back" data-back>← Sheets</button>' +
+        '<div class="md-brand">👁 View sheets</div>' +
+        '<div class="md-lead">Pick a date, then the sheet you want to see. Order sheets are listed by their pack / receive date.</div>' +
+        '<label class="md-label" for="mdViewDate">Sheet date</label>' +
+        '<input type="date" class="md-input" id="mdViewDate" value="' + date + '">' +
+        groups +
+      '</div>';
+    $('[data-back]', ov).onclick = () => showSheets(loc);
+    $('#mdViewDate').onchange = e => showView(loc, e.target.value || isoDate(new Date()));
+    ov.querySelectorAll('[data-vsheet]').forEach(b => b.onclick = () => {
+      const [id, st] = b.dataset.vsheet.split('|');
+      openSheet(DEFS.byId[id], 'view', st, date);
+    });
+  }
+
   function overlay() {
     let ov = $('#mdOverlay');
     if (!ov) { ov = document.createElement('div'); ov.id = 'mdOverlay'; ov.className = 'md-overlay'; document.body.appendChild(ov); }
@@ -149,8 +194,8 @@
   // ── STEP 3: the sheet ────────────────────────────────────
   function openSheet(sheet, role, store, date) {
     S.sheet = sheet; S.role = role; S.store = store; S.date = date;
-    S.data = loadJSON(draftKey()) || {};
     S.saved = loadJSON(savedKey()) || {};
+    S.data = role === 'view' ? JSON.parse(JSON.stringify(S.saved)) : (loadJSON(draftKey()) || {});
     hideOverlay();
     document.body.classList.add('md-engine');
     setHeaderTitle(sheet.title);
@@ -170,9 +215,13 @@
   function render() {
     const r = root();
     const sh = S.sheet;
-    const roleNames = (sh.names && sh.names[S.role]) || [];
+    const VIEW = S.role === 'view';
+    const roleNames = VIEW
+      ? [].concat(((sh.names && sh.names.store) || []).map(n => Object.assign({ src: 'store' }, n)),
+                  ((sh.names && sh.names.bakery) || []).map(n => Object.assign({ src: 'bakery' }, n)))
+      : ((sh.names && sh.names[S.role]) || []);
     const d = storeData(S.store);
-    const storeTabs = S.role === 'bakery'
+    const storeTabs = S.role === 'bakery' && !VIEW
       ? '<div class="store-toggle md-store-tabs">' + sh.stores.map(st =>
           '<button class="store-btn' + (st === S.store ? ' active' : '') + '" data-tab="' + st + '">' +
           '<span class="store-code">' + st + '</span><span class="store-name">' + STORE_NAMES[st] + '</span></button>').join('') + '</div>'
@@ -184,18 +233,22 @@
         : '<b>' + niceDate(S.date) + '</b>';
     // Bakery names (packed by / driver) are the same for every store tab
     const namesStore = S.role === 'bakery' ? storeData('_bakery') : d;
+    const namesFor = n => (VIEW && n.src === 'bakery') ? storeData('_bakery') : namesStore;
+    const empty = VIEW && !JSON.parse(snapshot({ [S.store]: S.saved[S.store] }))[S.store];
 
     r.innerHTML =
       '<div class="app md-app">' +
         headerHTML(sh) +
-        (TEST ? '<div class="md-preview">🧪 <b>Test version</b> — nothing is saved or sent. Try anything; it\'s all cleared when you close the page.</div>'
+        (VIEW ? '<div class="md-preview md-view-banner">👁 <b>View only</b> — nothing can be changed here.' +
+                (empty ? '<br>This sheet hasn\'t been filled in yet for this date.' : '') + '</div>' :
+         TEST ? '<div class="md-preview">🧪 <b>Test version</b> — nothing is saved or sent. Try anything; it\'s all cleared when you close the page.</div>'
               : '<div class="md-preview">Preview — not connected to Google Sheets yet. <b>Save</b> keeps this sheet on this device.</div>') +
         '<div class="card"><div class="card-title">📋 ' + esc(sh.title) + '</div>' +
           storeTabs +
           '<div class="md-date-line">' + dateLine + '</div>' +
           (roleNames.length ? '<div class="field-row' + (roleNames.length === 1 ? ' full' : '') + '" style="margin-top:12px;">' +
             roleNames.map(n => '<div class="field"><label>' + esc(n.label) + '</label>' +
-              '<input type="' + (n.type || 'text') + '" data-name="' + n.key + '"' + (n.type ? '' : ' placeholder="Your name"') + ' value="' + esc(namesStore.names[n.key] || '') + '"></div>').join('') +
+              '<input type="' + (n.type || 'text') + '" data-name="' + n.key + '"' + (n.type || VIEW ? '' : ' placeholder="Your name"') + ' value="' + esc(namesFor(n).names[n.key] || '') + '"></div>').join('') +
           '</div>' : '') +
           (sh.intro ? '<div class="md-intro">' + esc(sh.intro) + '<br><span class="md-pill md-ok">OK</span> enough for tomorrow &nbsp; <span class="md-pill md-need">NEED</span> not enough</div>' : '') +
         '</div>' +
@@ -203,6 +256,16 @@
         '<div style="height:' + (sh.kind === 'checklist' ? 180 : 110) + 'px"></div>' +
       '</div>';
 
+    r.classList.toggle('md-view', VIEW);
+    if (VIEW) {
+      $('[data-home]', r).onclick = goHome;
+      r.querySelectorAll('input, button:not([data-home])').forEach(el => { el.disabled = true; });
+      r.querySelectorAll('[data-add-other]').forEach(el => el.parentNode.removeChild(el));
+      $('#mdActions').innerHTML = '';
+      if (sh.kind === 'checklist') updateProgress();
+      else r.querySelectorAll('[data-row]').forEach(checkRow);
+      return;
+    }
     r.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { S.store = b.dataset.tab; render(); });
     r.querySelectorAll('[data-name]').forEach(inp => inp.oninput = () => {
       namesStore.names[inp.dataset.name] = inp.value; persistDraft(); refreshDirty();
@@ -225,7 +288,7 @@
     const cols = visibleCols(sh);
     const mine = cols.filter(c => c.by === S.role).map(c => c.label).join(', ');
     const theirs = cols.filter(c => c.by !== S.role).map(c => c.label).join(', ');
-    const legend = theirs ? '<div class="md-legend"><span class="md-dot md-dot-mine"></span> You fill: <b>' + mine + '</b>' +
+    const legend = theirs && S.role !== 'view' ? '<div class="md-legend"><span class="md-dot md-dot-mine"></span> You fill: <b>' + mine + '</b>' +
       ' &nbsp; <span class="md-dot"></span> ' + (S.role === 'bakery' ? 'Shop' : 'Bakery') + ' fills: ' + theirs + '</div>' : '';
     return legend + sh.sections.map(sec => {
       const rows = sec.other ? otherRows(cols) : sec.items.map(it => rowHTML(it.key, esc(it.name), cols)).join('');
@@ -349,6 +412,7 @@
       other.map((o, i) => '<div class="md-check-row">' +
         '<input type="text" class="md-other-name" style="flex:1 1 150px;width:auto" data-other="' + i + '" placeholder="Item name" value="' + esc(o.name) + '">' +
         '<input type="text" class="md-amount" placeholder="Amount" data-other-amt="' + i + '" value="' + esc(o.amount || '') + '"></div>').join('') +
+      (S.role === 'view' && !other.some(o => (o.name || '').trim()) ? '<div class="md-muted" style="padding:6px 0 8px">Nothing extra.</div>' : '') +
       '<div style="padding:10px 0 6px"><button class="md-add" data-add-other>+ Add an item</button></div></div>';
   }
 
@@ -481,6 +545,12 @@
   // Back to "Which sheet?". The live app reloads (resets the packing sheet too);
   // the test page just swaps screens so its in-memory values survive.
   function goHome() {
+    if (S.role === 'view') {
+      document.body.classList.remove('md-engine');
+      ['#mdSheet', '#mdActions'].forEach(sel => { const el = $(sel); if (el) el.remove(); });
+      window.scrollTo(0, 0);
+      return showView(S.loc, S.date);
+    }
     if (!TEST) return location.reload();
     document.body.classList.remove('md-engine');
     ['#mdSheet', '#mdActions'].forEach(sel => { const el = $(sel); if (el) el.remove(); });
