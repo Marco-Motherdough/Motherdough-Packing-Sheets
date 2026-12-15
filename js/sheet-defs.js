@@ -123,7 +123,8 @@
     subtitle: 'Checklist & order — every day',
     icon: '🥪',
     kind: 'checklist',
-    stores: ['JHK'],
+    stores: ['STB', 'JHK'],
+    other: true,
     dateLabel: 'Date',
     dateOffsetDays: 0,
     intro: 'Complete every day and share on the group. It is a checklist and an order sheet.',
@@ -183,22 +184,23 @@
     icon: '🍕',
     kind: 'checklist',
     stores: ['JHK'],
+    other: true,
     dateLabel: 'Date',
     dateOffsetDays: 0,
     intro: 'Complete every day and share on the group. It is a checklist and an order sheet.',
     names: { store: [{ key: 'teamMember', label: 'Team member' }] },
     sections: [
-      { title: 'Dairy — weekly', items: [
+      { title: 'Dairy — weekly', note: LEAD_5_DAYS, items: [
         item('bocconcini-plain', 'Bocconcini Plain'),
         item('bocconcini-smoked', 'Bocconcini smoked'),
         item('mozzarella-loaf', 'Mozzarella Loaf'),
         item('pecorino-romano', 'Pecorino Romano'),
         item('parmigiano', 'Parmigiano'),
         item('ricotta', 'Ricotta'),
+        item('gorgonzola', 'Gorgonzola'),
       ]},
-      { title: 'Dairy — every day', note: LEAD_5_DAYS, items: [
+      { title: 'Dairy — every day', items: [
         item('cream-from-stb', 'Cream (from STB)'),
-        item('castello-blue', 'Castello Blue Cheese'),
       ]},
       { title: 'Meat', note: LEAD_5_DAYS, items: [
         item('prosciutto-crudo', 'Prosciutto Crudo'),
@@ -207,7 +209,7 @@
         item('anchovies', 'Anchovies'),
         item('streaky-bacon', 'Streaky Bacon'),
         item('beef-bresaola', 'Beef Bresaola'),
-        item('pork-mince', 'Pork Mince'),
+        item('pork-mince', 'Pork Mince (Sundays)'),
       ]},
       { title: 'Bakery Prep', items: [
         item('pesto-red', 'Pesto red'),
@@ -238,12 +240,115 @@
     ],
   };
 
+  // ── APERÒ ORDER SHEET (BAR) — checklist + order sheet ──
+  const APERO = {
+    id: 'apero',
+    title: 'Aperò Order Sheet',
+    subtitle: 'Checklist & order — every day',
+    icon: '🍸',
+    kind: 'checklist',
+    stores: ['BAR'],
+    other: true,
+    dateLabel: 'Date',
+    dateOffsetDays: 0,
+    intro: 'Complete every day and share on the group. It is a checklist and an order sheet.',
+    names: { store: [{ key: 'teamMember', label: 'Team member' }] },
+    sections: [
+      { title: 'Dairy — Sunday', note: LEAD_5_DAYS, items: [
+        item('bocconcini-plain', 'Bocconcini Plain'),
+        item('bocconcini-smoked', 'Bocconcini smoked'),
+        item('mozzarella-loaf', 'Mozzarella Loaf'),
+        item('grana', 'Grana'),
+        item('boerenkaas', 'Boerenkaas (Spotted Black, 450–500g wedge)'),
+        item('gorgonzola', 'Gorgonzola'),
+      ]},
+      { title: 'Meat — whole items', items: [
+        item('salami', 'Salami'),
+        item('chili-salami', 'Chili Salami'),
+        item('ham', 'Ham'),
+        item('prosciutto-crudo', 'Prosciutto Crudo'),
+      ]},
+      { title: 'Oil', items: [
+        item('red-wine-vinaigrette', 'Red Wine Vinaigrette'),
+      ]},
+      { title: 'Mini Toasties', items: [item('mini-toasties', 'Mini Toasties')],
+        counts: [{ key: 'mini-toasties-fridge', label: 'Fresh stock — units in fridge' }] },
+      { title: 'Vegetables', items: [
+        item('olives', 'Olives (Willem)'),
+        item('grapes', 'Grapes'),
+        item('baby-spinach', 'Baby Spinach (main kitchen)'),
+        item('red-onion', 'Red Onion (main kitchen)'),
+        item('plum-tomato', 'Plum Tomato'),
+        item('shimeji', 'Shimeji'),
+        item('red-chilli', 'Red chilli'),
+        item('salad-mix', 'Salad Mix'),
+        item('lemons', 'Lemons'),
+        item('oranges', 'Oranges'),
+      ]},
+      { title: 'Herbs', items: [
+        item('italian-parsley', 'Italian parsley (main kitchen)'),
+        item('basil', 'Basil'),
+        item('marjoram', 'Marjoram (Willem / JHK)'),
+        item('oregano', 'Oregano'),
+      ]},
+      { title: 'Preserve', items: [
+        item('fig-chardonnay', 'Fig & Chardonnay'),
+      ]},
+      { title: 'Food', items: [
+        item('gnocco-fritto', 'Gnocco Fritto (Marco)'),
+        item('pizza-bases', 'Pizza Bases (Marco)'),
+        item('taralli', 'Taralli'),
+        item('lasagne-bolognese', 'Lasagne Bolognese'),
+        item('parmigiana', 'Parmigiana di Melanzane'),
+        item('spinach-cannelloni', 'Spinach Cannelloni'),
+        item('spiced-nuts', 'Spiced nuts'),
+        item('semifreddo', 'Semifreddo'),
+      ]},
+    ],
+  };
+
+  // ── EGG ON TOAST — breakfast prep for the next day (FHK) ──
+  const EGG = {
+    id: 'egg',
+    title: 'Egg on Toast',
+    subtitle: 'Breakfast prep for the next day',
+    icon: '🍳',
+    kind: 'grid',
+    stores: ['FHK'],
+    dateLabel: 'Prep date (today)',
+    dateOffsetDays: 0,
+    dateLine: 'prepFor',              // "Mon 14 Dec — prep for Tue 15 Dec"
+    names: { store: [{ key: 'teamMember', label: 'Team member' }, { key: 'time', label: 'Time', type: 'time' }] },
+    columns: [
+      { key: 'InStock', label: 'In stock', short: 'In stock', by: 'store' },
+      { key: 'Prep',    label: 'Prep',     short: 'Prep',     by: 'store' },
+    ],
+    // Egg count in the morning and at close (halves allowed, e.g. 3.5)
+    extras: { title: 'Eggs', items: [
+      { key: 'opening-egg', label: 'Opening egg' },
+      { key: 'closing-egg', label: 'Closing egg' },
+    ]},
+    sections: [
+      { title: 'Breakfast prep for the next day', items: [
+        item('poach', 'Poach'),
+        item('egg-custard', 'Egg Custard'),
+        item('bacon', 'Bacon'),
+        item('avo', 'Avo'),
+        item('chive', 'Chive'),
+        item('classic-white', 'Classic White'),
+        item('seeded-whole', 'Seeded Whole'),
+        item('mixed-cheese', 'Mixed Cheese'),
+        item('butter', 'Butter'),
+      ]},
+    ],
+  };
+
   // Order of the cards on the "Which sheet?" screen. 'packing' is the existing packing sheet.
   window.MD_SHEETS = {
     picker: [
       { id: 'packing', title: 'Packing Sheet', subtitle: 'Mix · Packed · Loaded · Received', icon: '📦' },
-      ORDER, PANINI, PIZZA,
+      ORDER, PANINI, PIZZA, APERO, EGG,
     ],
-    byId: { order: ORDER, panini: PANINI, pizza: PIZZA },
+    byId: { order: ORDER, panini: PANINI, pizza: PIZZA, apero: APERO, egg: EGG },
   };
 })();

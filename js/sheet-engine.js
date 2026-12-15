@@ -177,9 +177,11 @@
           '<button class="store-btn' + (st === S.store ? ' active' : '') + '" data-tab="' + st + '">' +
           '<span class="store-code">' + st + '</span><span class="store-name">' + STORE_NAMES[st] + '</span></button>').join('') + '</div>'
       : '<div class="md-store-fixed">🏪 ' + S.store + ' — ' + STORE_NAMES[S.store] + '</div>';
-    const dateLine = sh.kind === 'grid'
-      ? 'Pack / receive <b>' + niceDate(S.date) + '</b> · ordered ' + niceDate(addDays(S.date, -1))
-      : '<b>' + niceDate(S.date) + '</b>';
+    const dateLine = sh.dateLine === 'prepFor'
+      ? '<b>' + niceDate(S.date) + '</b> — prep for ' + niceDate(addDays(S.date, 1))
+      : sh.kind === 'grid'
+        ? 'Pack / receive <b>' + niceDate(S.date) + '</b> · ordered ' + niceDate(addDays(S.date, -1))
+        : '<b>' + niceDate(S.date) + '</b>';
     // Bakery names (packed by / driver) are the same for every store tab
     const namesStore = S.role === 'bakery' ? storeData('_bakery') : d;
 
@@ -193,7 +195,7 @@
           '<div class="md-date-line">' + dateLine + '</div>' +
           (roleNames.length ? '<div class="field-row' + (roleNames.length === 1 ? ' full' : '') + '" style="margin-top:12px;">' +
             roleNames.map(n => '<div class="field"><label>' + esc(n.label) + '</label>' +
-              '<input type="text" data-name="' + n.key + '" placeholder="Your name" value="' + esc(namesStore.names[n.key] || '') + '"></div>').join('') +
+              '<input type="' + (n.type || 'text') + '" data-name="' + n.key + '"' + (n.type ? '' : ' placeholder="Your name"') + ' value="' + esc(namesStore.names[n.key] || '') + '"></div>').join('') +
           '</div>' : '') +
           (sh.intro ? '<div class="md-intro">' + esc(sh.intro) + '<br><span class="md-pill md-ok">OK</span> enough for tomorrow &nbsp; <span class="md-pill md-need">NEED</span> not enough</div>' : '') +
         '</div>' +
@@ -223,15 +225,25 @@
     const cols = visibleCols(sh);
     const mine = cols.filter(c => c.by === S.role).map(c => c.label).join(', ');
     const theirs = cols.filter(c => c.by !== S.role).map(c => c.label).join(', ');
-    const legend = '<div class="md-legend"><span class="md-dot md-dot-mine"></span> You fill: <b>' + mine + '</b>' +
-      ' &nbsp; <span class="md-dot"></span> ' + (S.role === 'bakery' ? 'Shop' : 'Bakery') + ' fills: ' + theirs + '</div>';
+    const legend = theirs ? '<div class="md-legend"><span class="md-dot md-dot-mine"></span> You fill: <b>' + mine + '</b>' +
+      ' &nbsp; <span class="md-dot"></span> ' + (S.role === 'bakery' ? 'Shop' : 'Bakery') + ' fills: ' + theirs + '</div>' : '';
     return legend + sh.sections.map(sec => {
       const rows = sec.other ? otherRows(cols) : sec.items.map(it => rowHTML(it.key, esc(it.name), cols)).join('');
       return '<div class="cat-section" style="margin-bottom:16px;">' +
         '<div class="cat-header"><span class="cat-header-text">' + esc(sec.title) + '</span>' +
         (sec.other ? '' : '<span class="cat-count">' + sec.items.length + ' items</span>') + '</div>' +
         '<div class="cat-body">' + rows + '</div></div>';
-    }).join('');
+    }).join('') + extrasHTML(sh);
+  }
+
+  // Single numbers for the whole sheet (e.g. opening / closing egg) — halves allowed
+  function extrasHTML(sh) {
+    if (!sh.extras) return '';
+    const c = storeData(S.store).cells;
+    return '<div class="card md-check-card"><div class="card-title">' + esc(sh.extras.title) + '</div>' +
+      sh.extras.items.map(x => '<div class="md-count-row"><span>' + esc(x.label) + '</span>' +
+        '<input type="text" inputmode="decimal" placeholder="0" data-extra data-cell="extra|' + x.key + '" value="' + esc(c['extra|' + x.key] || '') + '"></div>').join('') +
+      '</div>';
   }
 
   function rowHTML(key, nameHTML, cols) {
@@ -269,7 +281,8 @@
   }
 
   function wireGrid(r) {
-    r.querySelectorAll('input[data-cell]:not([readonly])').forEach(inp => inp.oninput = () => {
+    r.querySelectorAll('input[data-extra]').forEach(inp => inp.oninput = () => setCell(inp.dataset.cell, inp.value.trim()));
+    r.querySelectorAll('input[data-cell]:not([readonly]):not([data-extra])').forEach(inp => inp.oninput = () => {
       const v = inp.value === '' ? '' : String(Math.max(0, parseInt(inp.value, 10) || 0));
       setCell(inp.dataset.cell, v);
       checkRow(inp.closest('[data-row]'));
@@ -311,7 +324,7 @@
             '<div class="md-check-ctrl">' +
               '<button class="md-pill md-ok' + (st === 'OK' ? ' on' : '') + '" data-status="OK">OK</button>' +
               '<button class="md-pill md-need' + (st === 'NEED' ? ' on' : '') + '" data-status="NEED">NEED</button>' +
-              '<input type="number" min="0" inputmode="numeric" class="md-amount" placeholder="Amount" data-cell="' + it.key + '|amount"' +
+              '<input type="text" class="md-amount" placeholder="Amount" data-text data-cell="' + it.key + '|amount"' +
               ' value="' + esc(d[it.key + '|amount'] || '') + '"' + (st === 'NEED' ? '' : ' disabled') + '>' +
             '</div></div>';
         }).join('') +
@@ -326,7 +339,17 @@
             '<input type="number" min="0" inputmode="numeric" placeholder="0" data-cell="made|' + it.key + '" value="' + esc(d['made|' + it.key] || '') + '"></label>').join('') +
         '</div></div>'
       : '';
-    return '<div class="md-progress" id="mdProgress"></div>' + sections + made;
+    return '<div class="md-progress" id="mdProgress"></div>' + sections + made + (sh.other ? checkOtherHTML() : '');
+  }
+
+  // "Anything else?" — items not printed on the sheet (written in the margin on paper)
+  function checkOtherHTML() {
+    const other = storeData(S.store).other;
+    return '<div class="card md-check-card"><div class="card-title">Anything else needed?</div>' +
+      other.map((o, i) => '<div class="md-check-row">' +
+        '<input type="text" class="md-other-name" style="flex:1 1 150px;width:auto" data-other="' + i + '" placeholder="Item name" value="' + esc(o.name) + '">' +
+        '<input type="text" class="md-amount" placeholder="Amount" data-other-amt="' + i + '" value="' + esc(o.amount || '') + '"></div>').join('') +
+      '<div style="padding:10px 0 6px"><button class="md-add" data-add-other>+ Add an item</button></div></div>';
   }
 
   function wireChecklist(r) {
@@ -344,8 +367,14 @@
       });
     });
     r.querySelectorAll('input[data-cell]').forEach(inp => inp.oninput = () => {
+      if (inp.hasAttribute('data-text')) return setCell(inp.dataset.cell, inp.value.trim() ? inp.value : '');
       setCell(inp.dataset.cell, inp.value === '' ? '' : String(Math.max(0, parseInt(inp.value, 10) || 0)));
     });
+    const other = storeData(S.store).other;
+    r.querySelectorAll('[data-other]').forEach(inp => inp.oninput = () => { other[+inp.dataset.other].name = inp.value; persistDraft(); refreshDirty(); });
+    r.querySelectorAll('[data-other-amt]').forEach(inp => inp.oninput = () => { other[+inp.dataset.otherAmt].amount = inp.value; persistDraft(); refreshDirty(); });
+    const add = $('[data-add-other]', r);
+    if (add) add.onclick = () => { other.push({ name: '', amount: '' }); persistDraft(); render(); const ins = r.querySelectorAll('[data-other]'); if (ins.length) ins[ins.length - 1].focus(); };
     updateProgress();
   }
 
@@ -377,7 +406,7 @@
       const d = data[st] || {}, cells = {}, names = {};
       Object.keys(d.cells || {}).sort().forEach(k => { if (d.cells[k]) cells[k] = d.cells[k]; });
       Object.keys(d.names || {}).sort().forEach(k => { if (d.names[k]) names[k] = d.names[k]; });
-      const other = (d.other || []).map(o => o.name || '');
+      const other = (d.other || []).map(o => (o.name || '') + (o.amount ? '|' + o.amount : ''));
       if (Object.keys(cells).length || Object.keys(names).length || other.some(Boolean)) out[st] = { cells, names, other };
     });
     return JSON.stringify(out);
@@ -428,8 +457,11 @@
     const lines = [sh.icon + ' ' + sh.title + ' — ' + S.store + ' — ' + niceDate(S.date)];
     if (names.teamMember) lines.push('Team member: ' + names.teamMember);
     const needs = checklistItems().filter(it => c[it.key + '|status'] === 'NEED');
-    lines.push('', needs.length ? 'NEED:' : 'All OK — nothing needed.');
+    const hasExtra = (storeData(S.store).other || []).some(o => (o.name || '').trim());
+    lines.push('', needs.length ? 'NEED:' : hasExtra ? 'Everything on the sheet is OK.' : 'All OK — nothing needed.');
     needs.forEach(it => lines.push('• ' + it.name + (c[it.key + '|amount'] ? ' — ' + c[it.key + '|amount'] : '')));
+    const extra = (storeData(S.store).other || []).filter(o => (o.name || '').trim());
+    if (extra.length) { lines.push('', 'Also needed:'); extra.forEach(o => lines.push('• ' + o.name.trim() + (o.amount ? ' — ' + o.amount : ''))); }
     sh.sections.forEach(sec => (sec.counts || []).forEach(cn => {
       if (c['count|' + cn.key]) lines.push(sec.title + ': ' + cn.label.toLowerCase() + ' ' + c['count|' + cn.key]);
     }));
