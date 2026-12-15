@@ -51,6 +51,11 @@
     { id: 'BAR',    icon: '🍸', title: 'BAR',     sub: 'Aperò bar at STB' },
   ];
 
+  // Each tablet remembers its place, so a store iPad opens straight on its own sheets
+  const PLACE_KEY = 'md_place';
+  const getPlace = () => { try { const p = localStorage.getItem(PLACE_KEY); return LOCATIONS.some(l => l.id === p) ? p : null; } catch (e) { return null; } };
+  const setPlace = p => { try { localStorage.setItem(PLACE_KEY, p); } catch (e) {} };
+
   function choiceHTML(attr, id, icon, title, sub) {
     return '<button class="md-choice" ' + attr + '="' + id + '">' +
       '<span class="md-choice-icon">' + icon + '</span>' +
@@ -65,12 +70,12 @@
     ov.innerHTML =
       '<div class="md-card">' +
         '<div class="md-brand">Motherdough Sheets</div>' +
-        '<div class="md-lead">Where are you working today?</div>' +
+        '<div class="md-lead">Where are you working? This tablet will remember it.</div>' +
         '<div class="md-choice-list">' +
           LOCATIONS.map(l => choiceHTML('data-loc', l.id, l.icon, l.title, l.sub)).join('') +
         '</div>' +
       '</div>';
-    ov.querySelectorAll('[data-loc]').forEach(b => b.onclick = () => showSheets(b.dataset.loc));
+    ov.querySelectorAll('[data-loc]').forEach(b => b.onclick = () => { setPlace(b.dataset.loc); showSheets(b.dataset.loc); });
   }
 
   // ── STEP 2: which sheet? (only the ones for that place) ──
@@ -85,7 +90,7 @@
     const ov = overlay();
     ov.innerHTML =
       '<div class="md-card">' +
-        '<button class="md-back" data-back>← Change place</button>' +
+        '<button class="md-back" data-back>⇄ Change store</button>' +
         '<div class="md-brand">' + place.icon + ' ' + esc(place.title) + (loc === 'bakery' ? '' : ' — ' + esc(place.sub)) + '</div>' +
         '<div class="md-lead">Which sheet do you want to fill in or view?</div>' +
         '<div class="md-choice-list">' +
@@ -479,5 +484,6 @@
 
   document.title = 'Motherdough Sheets';
   addHomeButtonToPacking();
-  showPicker();
+  const remembered = getPlace();
+  if (remembered) showSheets(remembered); else showPicker();
 })();
