@@ -134,8 +134,12 @@
   const VIEW_STORES = ['FHK', 'STB', 'JHK', 'BAR'];
   const savedFor = (id, date) => loadJSON('md_sheet_saved_' + id + '_' + date) || {};
 
+  // The view date is the day the sheet was filled in. Order sheets are saved
+  // under their pack / receive date (the next day), so look one day ahead.
+  const sheetDateFor = (sheet, viewDate) => addDays(viewDate, sheet.dateOffsetDays || 0);
+
   function sheetStatus(sheet, store, date) {
-    const saved = savedFor(sheet.id, date);
+    const saved = savedFor(sheet.id, sheetDateFor(sheet, date));
     const snap = JSON.parse(snapshot({ [store]: saved[store] }));
     if (!snap[store]) return 'Not filled in yet';
     const n = saved[store].names || {};
@@ -144,7 +148,7 @@
   }
 
   function showView(loc, date) {
-    S.loc = loc;
+    S.loc = loc; S.viewDate = date;
     const ov = overlay();
     const groups = VIEW_STORES.map(st => {
       const list = DEFS.picker.filter(sh => sh.id !== 'packing' && (sh.stores || []).indexOf(st) !== -1);
@@ -158,7 +162,7 @@
       '<div class="md-card">' +
         '<button class="md-back" data-back>← Sheets</button>' +
         '<div class="md-brand">👁 View sheets</div>' +
-        '<div class="md-lead">Pick a date, then the sheet you want to see. Order sheets are listed by their pack / receive date.</div>' +
+        '<div class="md-lead">Pick the day the sheet was filled in, then the sheet you want to see.</div>' +
         '<label class="md-label" for="mdViewDate">Sheet date</label>' +
         '<input type="date" class="md-input" id="mdViewDate" value="' + date + '">' +
         groups +
@@ -167,7 +171,7 @@
     $('#mdViewDate').onchange = e => showView(loc, e.target.value || isoDate(new Date()));
     ov.querySelectorAll('[data-vsheet]').forEach(b => b.onclick = () => {
       const [id, st] = b.dataset.vsheet.split('|');
-      openSheet(DEFS.byId[id], 'view', st, date);
+      openSheet(DEFS.byId[id], 'view', st, sheetDateFor(DEFS.byId[id], date));
     });
   }
 
@@ -549,7 +553,7 @@
       document.body.classList.remove('md-engine');
       ['#mdSheet', '#mdActions'].forEach(sel => { const el = $(sel); if (el) el.remove(); });
       window.scrollTo(0, 0);
-      return showView(S.loc, S.date);
+      return showView(S.loc, S.viewDate || S.date);
     }
     if (!TEST) return location.reload();
     document.body.classList.remove('md-engine');
