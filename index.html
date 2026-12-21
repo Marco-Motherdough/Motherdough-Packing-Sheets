@@ -1088,6 +1088,7 @@ function startRole(role) {
 
     currentRole = role;
     currentDate = date;
+    Object.keys(names).forEach(function(k) { names[k] = ''; });   // never carry names over from another day
 
     if (role === 'bakery') {
       currentStage = 'bakery';
@@ -1095,6 +1096,7 @@ function startRole(role) {
         .then(safeFetchJSON)
         .then(function(d) {
           applyForecastFromGAS(d);
+          applyLocalNamesForDate(date);
           var restored = restoreDraft();
           document.getElementById('sheet-date').value = date;
           document.getElementById('rolePicker').style.display = 'none';
@@ -1115,6 +1117,7 @@ function startRole(role) {
         .then(safeFetchJSON)
         .then(function(d) {
           var cnt = applySheetFromGAS(d);
+          applyLocalNamesForDate(date);
           var restored = restoreDraft();
           document.getElementById('sheet-date').value = date;
           document.getElementById('rolePicker').style.display = 'none';
@@ -1621,19 +1624,45 @@ function updateProgress() {
 /* ── PDF GENERATION ── */
 /* ── NAME FIELDS ── */
 // Names stored per stage
-// Names backed by localStorage — persist across sessions without needing a save
+// Names are kept on the tablet per sheet date only: a name typed today stays
+// for today (even before saving) but never pre-fills another day's sheet.
 const ROLE_KEYS = { forecast: 'md_name_forecast', mix: 'md_name_mix', packed: 'md_name_packed', loaded: 'md_name_loaded', storeOpen: 'md_name_store_open', storeClose: 'md_name_store_close' };
-function loadNamesFromLocal() {
+const nameKey = function(k, date) { return ROLE_KEYS[k] + '_' + (currentRole || 'x') + '_' + date; };   // per role/store + day
+function loadNamesFromLocal(date) {
   var n = {};
   Object.keys(ROLE_KEYS).forEach(function(k) {
-    try { n[k] = localStorage.getItem(ROLE_KEYS[k]) || ''; } catch(e) { n[k] = ''; }
+    try { n[k] = date ? (localStorage.getItem(nameKey(k, date)) || '') : ''; } catch(e) { n[k] = ''; }
   });
   return n;
 }
 function saveNameToLocal(key, val) {
-  try { localStorage.setItem(ROLE_KEYS[key], val); } catch(e) {}
+  if (!currentDate) return;
+  try {
+    if (val) localStorage.setItem(nameKey(key, currentDate), val);
+    else localStorage.setItem(nameKey(key, currentDate), '');   // deleted on purpose: stays empty for this day
+  } catch(e) {}
 }
-const names = loadNamesFromLocal();
+// After loading a date: names typed on this tablet for that date win over the saved sheet
+function applyLocalNamesForDate(date) {
+  Object.keys(ROLE_KEYS).forEach(function(k) {
+    var v = null;
+    try { v = localStorage.getItem(nameKey(k, date)); } catch(e) {}
+    if (v !== null) names[k] = v;
+  });
+}
+// Remove the old all-days names and per-day names older than a week
+(function cleanupNames() {
+  try {
+    Object.keys(ROLE_KEYS).forEach(function(k) { localStorage.removeItem(ROLE_KEYS[k]); });
+    var cut = new Date(); cut.setDate(cut.getDate() - 7);
+    var cutISO = cut.getFullYear() + '-' + String(cut.getMonth() + 1).padStart(2, '0') + '-' + String(cut.getDate()).padStart(2, '0');
+    for (var i = localStorage.length - 1; i >= 0; i--) {
+      var key = localStorage.key(i), m = key && key.match(/^md_name_[A-Za-z_]+_(\d{4}-\d{2}-\d{2})$/);
+      if (m && m[1] < cutISO) localStorage.removeItem(key);
+    }
+  } catch(e) {}
+})();
+const names = loadNamesFromLocal('');
 
 function renderNameFields() {
   const wrap = document.getElementById('nameFieldsWrap');
